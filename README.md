@@ -6,10 +6,14 @@ Its language decoder is 0.5B; the full vision-language model is about 0.9B
 parameters. The runner prints the actual parameter count after loading.
 
 STATUS: This is an experimental Qwen2 adaptation of cached FastV, not the official
-FastV implementation. Syntax and CLI checks passed locally. Numerical tests and
-pretrained-model execution have NOT run here because the validation environment
-could not download PyTorch. No Orin speedup or task-quality claim is made.
-Run the supplied numerical tests and smoke check before any benchmark claims.
+FastV implementation. The single-image path has run on the user's Orin, including
+zero-pruning consistency and latency measurement. Driving/video accuracy still
+needs on-device evaluation. Run the supplied numerical tests and smoke check
+before benchmark claims. CPU correctness tests also run in GitHub Actions.
+
+**Driving accuracy + speed:** see [BENCHMARKS.md](BENCHMARKS.md) for DriveBench
+MCQs, native DVBench video QA, dataset preparation, paired accuracy/latency reports
+and resumable runs. Start with a 50-group pilot.
 
 ## 1. uv and your other project
 
@@ -109,7 +113,8 @@ Checks cover:
 - New requests clearing the previous pruning state.
 - Cached decode logits versus full recomputation with the same frozen visual
   selection and original RoPE positions.
-- Rejection of unsupported multiple image blocks.
+- Explicit opt-in for multiple camera-image blocks, with cached-logit checks.
+- Native OneVision video generation and zero-pruning checks on a tiny model.
 
 If any check fails, stop and provide its traceback. Passing these tests validates
 these decoder invariants, not pretrained-model accuracy or real-world quality.
@@ -205,11 +210,14 @@ not reduce stored model weights or vision-encoder computation.
 
 ## 8. Scope and failure handling
 
-Supported: one image block, batch size 1, no padding, FP16 CUDA inference,
-DynamicCache, eager attention and one-token-at-a-time decode.
+Supported: batch size 1, no padding, FP16 CUDA inference, DynamicCache, eager
+attention and one-token-at-a-time decode. run_small.py takes one image;
+benchmark_driving.py adds named camera images and one native OneVision video.
+Multiple image blocks require explicit controller opt-in. Visual ranking is
+global; there are no per-camera or per-frame quotas.
 
 Unsupported: training, beams, simultaneous requests sharing one patched model,
-multiple images/video, padded batches, static/sliding-window caches, flash
+padded batches, static/sliding-window caches, flash
 attention, full output_attentions/output_hidden_states, and torch.compile.
 Create one controller/model per independent worker, or serialize requests.
 

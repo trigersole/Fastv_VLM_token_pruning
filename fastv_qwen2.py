@@ -1,7 +1,7 @@
 """Experimental cached FastV port to Qwen2 in Transformers 4.46.3.
 
 Inference only: batch=1, unpadded inputs, DynamicCache, no sliding window,
-one image block. Keeps original RoPE positions and per-layer cache lengths.
+image/video visual tokens. Keeps original RoPE positions and per-layer cache lengths.
 Inspired by pkunlp-icler/FastV; this is not the authors' official implementation.
 """
 from types import MethodType
@@ -37,14 +37,19 @@ class FastVQwen2:
         decoder._fastv_controller = self
         decoder.forward = MethodType(_forward, decoder)
 
-    def set_request(self, input_ids, image_token_id):
+    def set_request(self, input_ids, image_token_id, *, allow_multiple_blocks=False):
+        """Register expanded image/video tokens. Multi-camera blocks need opt-in.
+
+        Global ranking over all registered tokens; no per-camera/frame quota.
+        Nonvisual tokens and retained-token order are preserved.
+        """
         if input_ids.ndim != 2 or input_ids.shape[0] != 1:
             raise ValueError('Only batch=1 is supported.')
         positions = (input_ids[0] == image_token_id).nonzero().flatten()
         if positions.numel() < 2:
-            raise ValueError('Expected processor-expanded image tokens, not one placeholder.')
-        if not torch.equal(positions, torch.arange(positions[0], positions[-1] + 1, device=positions.device)):
-            raise ValueError('Only one contiguous image-token block is supported.')
+            raise ValueError('Expected processor-expanded visual tokens, not one placeholder.')
+        if not allow_multiple_blocks and not torch.equal(positions, torch.arange(positions[0], positions[-1] + 1, device=positions.device)):
+            raise ValueError('Multiple visual blocks require allow_multiple_blocks=True.')
         self.image_positions = positions
         self.prompt_length = input_ids.shape[1]
         self.keep_indices = None

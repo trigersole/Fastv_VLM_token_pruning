@@ -87,5 +87,67 @@ class FastVChecks(unittest.TestCase):
         control.remove()
 
 
+    @torch.inference_mode()
+    def test_multi_camera_blocks_cached_logits(self):
+        self.ids = torch.tensor([[3, 99, 99, 99, 99, 4, 5, 99, 99, 99, 99, 6]])
+        baseline = self.lm(self.ids, use_cache=True)
+        control = FastVQwen2(self.lm.model, ratio=0)
+        control.set_request(self.ids, 99, allow_multiple_blocks=True)
+        zero = self.lm(self.ids, use_cache=True)
+        torch.testing.assert_close(zero.logits, baseline.logits, rtol=1e-5, atol=1e-6)
+        control.ratio = .5
+        result = self.lm(self.ids, use_cache=True)
+        self.assertTrue({0, 5, 6, 11}.issubset(set(control.keep_indices.tolist())))
+        cache = DynamicCache.from_legacy_cache(result.past_key_values)
+        self.assertEqual([cache.get_seq_length(i) for i in range(4)], [12, 12, 8, 8])
+        frozen = control.keep_indices.clone()
+        sequence = self.ids.clone()
+        for token in [7, 8]:
+            sequence = torch.cat([sequence, torch.tensor([[token]])], dim=1)
+            result = self.lm(torch.tensor([[token]]), past_key_values=result.past_key_values, use_cache=True)
+            hidden = self.lm.model.embed_tokens(sequence)
+            positions = torch.arange(sequence.shape[1]).unsqueeze(0)
+            for idx, layer in enumerate(self.lm.model.layers):
+                if idx == 2:
+                    retained = torch.cat([frozen, torch.arange(self.ids.shape[1], sequence.shape[1])])
+                    hidden, positions = hidden[:, retained], positions[:, retained]
+                n = hidden.shape[1]
+                mask = torch.triu(torch.full((n, n), torch.finfo(hidden.dtype).min), diagonal=1)[None, None]
+                rotary = self.lm.model.rotary_emb(hidden, positions)
+                hidden = layer(hidden, attention_mask=mask, position_ids=positions,
+                               position_embeddings=rotary, use_cache=False)[0]
+            reference = self.lm.lm_head(self.lm.model.norm(hidden)[:, -1]).float()
+            torch.testing.assert_close(result.logits[:, -1], reference, rtol=1e-4, atol=1e-5)
+        control.remove()
+
+    @torch.inference_mode()
+    def test_native_onevision_video_generate(self):
+        from transformers import LlavaOnevisionConfig, LlavaOnevisionForConditionalGeneration
+        config = LlavaOnevisionConfig(
+            text_config=self.lm.config.to_dict(),
+            vision_config=dict(model_type='siglip_vision_model', hidden_size=32,
+                               intermediate_size=64, num_hidden_layers=2,
+                               num_attention_heads=4, image_size=16, patch_size=4),
+            image_token_index=99, video_token_index=100,
+            vision_feature_layer=-1, vision_feature_select_strategy='full')
+        config._attn_implementation = 'eager'
+        vlm = LlavaOnevisionForConditionalGeneration(config).eval()
+        ids = torch.tensor([[3] + [100]*9 + [4, 5]])
+        inputs = dict(input_ids=ids, attention_mask=torch.ones_like(ids),
+                      pixel_values_videos=torch.randn(1, 2, 3, 16, 16))
+        kwargs = dict(min_new_tokens=3, max_new_tokens=3, do_sample=False,
+                      num_logits_to_keep=1, pad_token_id=0)
+        baseline = vlm.generate(**inputs, **kwargs)
+        control = FastVQwen2(vlm.language_model.model, ratio=0)
+        control.set_request(ids, 100)
+        zero = vlm.generate(**inputs, **kwargs)
+        self.assertTrue(torch.equal(baseline, zero))
+        control.ratio = .5
+        pruned = vlm.generate(**inputs, **kwargs)
+        self.assertEqual(pruned.shape, baseline.shape)
+        self.assertEqual(sum(ids[0, control.keep_indices] == 100).item(), 4)
+        control.remove()
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

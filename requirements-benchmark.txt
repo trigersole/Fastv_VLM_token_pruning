@@ -1,0 +1,4 @@
+# Keep the working CUDA torch installation.
+-r requirements.txt
+# CPU video decoding; unnecessary for DriveBench image evaluation.
+av==14.4.0

@@ -24,3 +24,9 @@ small_results.json
 requirements-installed.txt
 test.jpg
 test.png
+
+data/
+datasets/
+*.mp4
+*.avi
+*.mov
