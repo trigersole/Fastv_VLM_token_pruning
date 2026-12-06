@@ -29,6 +29,49 @@ existing requirements.txt. If PyAV has no wheel for your platform, start with
 DriveBench; do not replace torch to install a decoder.
 Tests use random tiny CPU models and a synthetic MP4, with no weight downloads.
 
+
+## Already downloaded the full dataset on your laptop?
+
+Keep it there. Build a small ZIP and transfer only that ZIP to Orin.
+
+In the repository folder on your **laptop**, run Python (no torch or pip install):
+
+~~~powershell
+git pull --ff-only
+py pack_benchmark.py --source "D:\path\to\downloaded_dataset.zip"
+~~~
+
+Replace the source with your actual folder, ZIP, TAR or TAR.GZ path. The default
+is a fixed 50-group DriveBench pilot. It downloads only the small clean question
+annotations automatically and reads only selected media into the new ZIP.
+JPEG/video bytes are not recompressed. Shared images are copied once.
+The full original dataset is never deleted or moved.
+For already downloaded annotations, append --annotations "D:\path\drivebench-test.json".
+Compressed TARs need sequential scans and can be slower than ZIPs/directories.
+
+The result is **drivebench_pilot.zip**. Its actual size and unique image count
+are printed. Copy it to ~/Fastv_VLM_token_pruning on Orin, then run:
+
+~~~bash
+cd ~/Fastv_VLM_token_pruning
+git pull --ff-only
+unzip drivebench_pilot.zip
+.venv/bin/python benchmark_driving.py \
+  --manifest drivebench_pilot/manifest.json \
+  --output results/drivebench_pilot \
+  --k 2 --ratios 0.25 0.5 0.75
+~~~
+
+No new model or ML dependencies are needed on the laptop. DriveBench on Orin
+uses the environment you already validated. Results go to
+results/drivebench_pilot/summary.csv and summary.json. Append --resume if interrupted.
+
+For a larger subset use --limit 300 --output drivebench_300.zip. Keep the same
+bundle for every pruning ratio. Missing/ambiguous media causes an error rather
+than changing which questions are evaluated.
+For DVBench, also pass --dataset dvbench and --annotations <question-bank.jsonl>;
+the source should contain the matching cropped clips.
+
 ## 1. DriveBench: image accuracy first
 
 Get the image archive from the official

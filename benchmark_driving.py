@@ -190,6 +190,8 @@ def main():
         ap.error('Unsupported manifest schema.')
     samples = manifest['samples']
     root = args.media_root or Path(manifest['media_root'])
+    if args.media_root is None and not root.is_absolute():
+        root = args.manifest.resolve().parent / root
     validate_samples(samples, root)
     if args.validate_only:
         print(f'Validated {len(samples)} questions, {len({s["group_id"] for s in samples})} complete groups; no GPU/model loaded.')
