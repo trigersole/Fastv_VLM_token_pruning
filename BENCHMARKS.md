@@ -141,8 +141,10 @@ answers or event narratives. Use a different results directory.
 | checks.jsonl | Zero-pruning checks performed after startup |
 
 Accuracy is against **ground truth**, not baseline agreement. Output must be
-a single option letter (optional parentheses/period). Empty, ambiguous and
-explanatory responses are invalid and count as wrong. No LLM judge/API is used.
+a single option letter or one leading labelled option, such as A. Going ahead.
+The explicit letter determines accuracy; descriptive text cannot override it.
+Ambiguous/multiple labelled options, empty output and arbitrary prose remain invalid.
+The original letter-only compliance rate is retained during offline rescoring. No LLM judge/API is used.
 Natural EOS stopping remains enabled; --tokens 8 is a maximum. Only the first
 repeat is scored; all repeated outputs and token counts are saved.
 
@@ -199,3 +201,43 @@ Check unpruned accuracy and invalid-response rate before interpreting pruning
 losses. If the baseline cannot solve a category, preserving its score says little
 about pruning quality there. Inspect regressions and expand the held-out subset
 after the pilot, especially for small objects and temporal reasoning.
+
+## Answers such as "A. Going ahead." were marked INVALID
+
+Those outputs have an explicit option label. The scoring parser now accepts it.
+The letter remains authoritative: B. Going ahead. is wrong when the reference is A.
+It is never silently converted to A based on descriptive text.
+
+Correct saved results without loading the model or changing original timings:
+
+~~~bash
+.venv/bin/python rescore_driving.py \
+  --results results/drivebench_rain_50 \
+  --manifest drivebench_rain_50/manifest.json
+~~~
+
+This writes a new results/drivebench_rain_50_rescored directory with corrected
+summary.csv, summary.json and predictions.jsonl. Original results remain intact.
+The receipt includes original file hashes, previous scores and strict letter-only
+format compliance. Incomplete runs remain marked incomplete. A truncated final
+JSONL append is reported and excluded; earlier malformed lines fail.
+
+If the original benchmark was paused, it can still be completed with its original
+command plus --resume, provided its three inference source files and settings have
+not changed. Installing only mcq_scoring.py and rescore_driving.py does not alter
+those files or the original run's code hashes. Rescore again into a new output
+directory once the run completes. Switching to updated inference code requires
+a new output directory rather than mixing code versions under --resume.
+
+To install only offline rescoring while retaining an interrupted run's exact
+inference sources:
+
+~~~bash
+git fetch origin
+git restore --source=origin/fix-mcq-answer-parsing --worktree -- mcq_scoring.py rescore_driving.py
+~~~
+
+These two new files are sufficient for the command above. The original runner
+can finish its existing run under the old parser and --resume; rescore afterward.
+To use the corrected parser for future inference, check out the fix branch and
+start a new results directory. Do not reuse an old run after changing its source.
