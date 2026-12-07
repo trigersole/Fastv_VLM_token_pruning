@@ -1,4 +1,4 @@
-"""Dataset conversion and strict MCQ scoring; standard library only."""
+"""Dataset conversion and MCQ option-label scoring; standard library only."""
 import hashlib
 import json
 import random
@@ -21,10 +21,8 @@ def read_annotations(path):
     return rows
 
 
-def parse_prediction(text, letters):
-    """Accept a single letter with optional punctuation; never fish inside prose."""
-    match = re.fullmatch(r'\s*\(?([A-Z])\)?[.。]?\s*', text.upper())
-    return match[1] if match and match[1] in letters else None
+# Public compatibility import; scoring policy is shared with offline rescoring.
+from mcq_scoring import parse_prediction
 
 
 def split_options(text):

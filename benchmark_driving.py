@@ -119,7 +119,7 @@ def write_summary(output, rows, names, expected):
     scores = make_summary(rows, names)
     complete = all(sum(r['name'] == name for r in rows) == expected for name in names)
     report = dict(complete=complete, expected_questions_per_configuration=expected,
-                  metrics='Strict option accuracy; all-permutations-correct group accuracy. Subset/custom prompt, not official leaderboard.',
+                  metrics='Option-label accuracy; all-permutations-correct group accuracy. Subset/custom prompt, not official leaderboard.',
                   results=scores)
     temporary = output / 'summary.tmp'
     temporary.write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
@@ -208,7 +208,7 @@ def main():
     torch.manual_seed(args.seed)
     config = AutoConfig.from_pretrained(MODEL_ID, revision=args.revision)
     revision = getattr(config, '_commit_hash', None) or args.revision
-    source_files = ('benchmark_driving.py', 'driving_data.py', 'fastv_qwen2.py')
+    source_files = ('benchmark_driving.py', 'driving_data.py', 'fastv_qwen2.py', 'mcq_scoring.py')
     run = dict(model=MODEL_ID, revision=revision, manifest_sha256=sha256_file(args.manifest),
                media_sha256={str(p): sha256_file(p) for p in sorted({p for s in samples for p in media_paths(s, root)})},
                source_sha256={f: sha256_file(Path(__file__).parent/f) for f in source_files},

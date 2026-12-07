@@ -67,9 +67,9 @@ class DrivingChecks(unittest.TestCase):
         self.assertIn('Definitions:', build_question(sample, True))
 
     def test_strict_outputs(self):
-        for text in ['', 'A or B', 'The answer is A', 'A. Two-way', 'AB', 'Z']:
+        for text in ['', 'A or B', 'The answer is A', 'AB', 'Z']:
             self.assertIsNone(parse_prediction(text, ['A', 'B']))
-        for text in ['A', 'a', ' A. ', '(A)']:
+        for text in ['A', 'a', ' A. ', '(A)', 'A. Two-way']:
             self.assertEqual(parse_prediction(text, ['A', 'B']), 'A')
         with self.assertRaises(ValueError):
             ground_truth_letter('A. Wrong text', {'A': 'right', 'B': 'other'})
